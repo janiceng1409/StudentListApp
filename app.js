@@ -1,6 +1,18 @@
 const express = require('express');
 const mysql = require('mysql2');
+const multer = require('multer');
 const app = express();
+
+const storage = multer.diskStorage({
+destination: (req, file, cb) => {
+cb(null, 'public/images'); // Directory to save uploaded files
+},
+filename: (req, file, cb) => {
+cb(null, file.originalname); 
+}
+});
+const upload = multer({ storage: storage });
+
 
 // Create MySQL connection 
 const connection = mysql.createConnection({
@@ -23,7 +35,7 @@ app.set('view engine', 'ejs');
 //  enable static files 
 app.use(express.static('public'));
 //enable form processing
-app.use(express.urlencoded({ extended: false }));
+app.use(express.urlencoded({ extended: true }));
 
 // Define routes 
 // Example: 
@@ -78,10 +90,15 @@ app.get('/addStudent', (req, res) => {
   res.render('addStudent');
 });
 
-app.post('/addStudent', (req, res) => {
+app.post('/addStudent', upload.single('image'), (req, res) => {
   console.log(req.body);
-  const { name, contact, dob, image } = req.body;
-
+  const { name, contact, dob } = req.body;
+  let image;
+  if (req.file) {
+    image = req.file.filename; // Save only the filename
+  } else {
+    image = null;
+  }
   const sql = 'INSERT INTO student (name, contact, dob, image) VALUES (?, ?, ?, ?)';
 
   connection.query(sql, [name, contact, dob, image], (error, results) => {
@@ -89,7 +106,6 @@ app.post('/addStudent', (req, res) => {
       console.error('Error adding student:', error);
       return res.send('Error adding student');
     }
-
     res.redirect('/');
   });
 });
@@ -116,19 +132,21 @@ app.get('/editStudent/:id', (req, res) => {
   });
 });
 
-app.post('/editStudent/:id', (req, res) => {
+app.post('/editStudent/:id', upload.single('image'), (req, res) => {
   const studentId = req.params.id;
-  // Extract student data from the request body
-  const { name, contact, dob, image } = req.body;
-  const sql = 'UPDATE student SET name = ? , contact = ?, dob = ?, image = ? WHERE studentId = ?';
-  // Update the student in the database
+  const { name, contact, dob, currentImage } = req.body;
+  let image;
+  if (req.file) {
+    image = req.file.filename; // new upload
+  } else {
+    image = currentImage; // keep the existing one
+  }
+  const sql = 'UPDATE student SET name = ?, contact = ?, dob = ?, image = ? WHERE studentId = ?';
   connection.query(sql, [name, contact, dob, image, studentId], (error, results) => {
     if (error) {
-      // Handle any error that occurs during the database operation
       console.error("Error updating student:", error);
       res.send('Error updating student');
     } else {
-      // Send a success response
       res.redirect('/');
     }
   });
